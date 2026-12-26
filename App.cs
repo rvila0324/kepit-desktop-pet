@@ -121,7 +121,7 @@ namespace Kepit
 
             tray.Icon = MakeIcon(); tray.Text = "Kepit"; tray.Visible = true;
             tray.ContextMenuStrip = new WF.ContextMenuStrip();
-            tray.ContextMenuStrip.Items.Add("Bring Kepit back", null, delegate { hideUntil = DateTime.MinValue; covered = false; Rest(false); Home(); Activate(); });
+            tray.ContextMenuStrip.Items.Add("Bring Kepit back", null, delegate { hideUntil = DateTime.MinValue; covered = false; bool hidden = !IsVisible; Rest(false); if (!hidden || !OnScreen()) Home(); Activate(); });
             tray.ContextMenuStrip.Items.Add("Hide for an hour", null, delegate { HideForAnHour(); });
             tray.ContextMenuStrip.Items.Add("Open Claude", null, delegate { OpenClaude(); });
             tray.ContextMenuStrip.Items.Add("Quit", null, delegate { Close(); });

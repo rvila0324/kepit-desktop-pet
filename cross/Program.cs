@@ -176,7 +176,7 @@ namespace Kepit
             Place(new PixelPoint(s.WorkingArea.Right - Wide - 24, s.WorkingArea.Bottom - High)); SavePos();
         }
         // On X11, Position keeps its old value until the window manager confirms the move, so remember and save the target instead.
-        void Place(PixelPoint p) { spot = p; Position = p; }
+        public void Place(PixelPoint p) { spot = p; Position = p; }
         void SavePos() { cfg.Set("x", spot.X); cfg.Set("y", spot.Y); }
         /// Grows or shrinks around the feet, staying on the screen.
         void ChangeSize(int px)
@@ -190,10 +190,19 @@ namespace Kepit
 
         public void HideForAnHour() { hideUntil = DateTime.UtcNow.AddHours(1); Rest(true); }
         public void Wake() { hideUntil = DateTime.MinValue; Rest(false); }
+        /// From the tray: ends hiding where Kepit was, or brings a lost Kepit to its corner.
+        public void Back() { bool hidden = !IsVisible; Wake(); if (!hidden) Home(); }
         void Rest(bool hide)
         {
             if (hide && IsVisible) { File.Delete(Program.WakeFile); Hide(); }
-            else if (!hide && !IsVisible) { PixelPoint p = spot; Show(); Place(p); } // a window manager may put a returning window elsewhere
+            else if (!hide && !IsVisible)
+            {
+                PixelPoint p = spot;
+                // X11 window managers forget these when a window hides, so set them again before it returns.
+                if (OperatingSystem.IsLinux()) { bool top = Topmost; Topmost = !top; Topmost = top; ShowInTaskbar = true; ShowInTaskbar = false; }
+                Show(); Place(p); // a window manager may put a returning window elsewhere
+                if (Screens.ScreenFromPoint(new PixelPoint(p.X + Wide / 2, p.Y + High / 2)) == null) Home(); // its screen went away
+            }
         }
 
         void Play(string name)
@@ -332,7 +341,7 @@ namespace Kepit
                 try
                 {
                     NativeMenu m = new NativeMenu();
-                    m.Items.Add(TrayItem("Bring Kepit back", delegate { w.Wake(); w.Home(); })); m.Items.Add(TrayItem("Hide for an hour", w.HideForAnHour)); m.Items.Add(TrayItem("Open Claude", PetWindow.OpenClaude)); m.Items.Add(TrayItem("Quit", w.Close));
+                    m.Items.Add(TrayItem("Bring Kepit back", w.Back)); m.Items.Add(TrayItem("Hide for an hour", w.HideForAnHour)); m.Items.Add(TrayItem("Open Claude", PetWindow.OpenClaude)); m.Items.Add(TrayItem("Quit", w.Close));
                     TrayIcon t = new TrayIcon(); t.Icon = Program.MakeIcon(64); t.ToolTipText = "Kepit"; t.Menu = m; t.IsVisible = true;
                     TrayIcons all = new TrayIcons(); all.Add(t); TrayIcon.SetIcons(this, all);
                 }
@@ -395,12 +404,28 @@ namespace Kepit
         {
             // Slow machines get up to 36 seconds in all; a stuck Kepit still fails.
             if (w.Frames <= 20 && smokeWaits++ < 30) { DispatcherTimer.RunOnce(delegate { Smoke(w); }, TimeSpan.FromSeconds(1)); return; }
-            PixelPoint was = w.Position; bool hid = false; w.HideForAnHour();
-            DispatcherTimer.RunOnce(delegate { hid = !w.IsVisible; w.Wake(); }, TimeSpan.FromSeconds(1.5));
+            PixelPoint was = new PixelPoint(w.Position.X - 200, w.Position.Y - 150); bool hid = false; w.Place(was); w.HideForAnHour(); // away from the corner it goes to when lost
+            DispatcherTimer.RunOnce(delegate { hid = !w.IsVisible; w.Back(); }, TimeSpan.FromSeconds(1.5));
             DispatcherTimer.RunOnce(delegate { Report(w, hid && w.IsVisible && w.Position == was, "hidden=" + hid + " back=" + w.IsVisible + " from=" + was); }, TimeSpan.FromSeconds(3.5));
+        }
+        /// What the window manager says about the window, or null without xprop.
+        static string X11State(PetWindow w)
+        {
+            try
+            {
+                ProcessStartInfo i = new ProcessStartInfo("xprop") { RedirectStandardOutput = true, UseShellExecute = false };
+                foreach (string a in new string[] { "-id", w.TryGetPlatformHandle().Handle.ToString(), "_NET_WM_STATE" }) i.ArgumentList.Add(a);
+                using (Process p = Process.Start(i)) return p.StandardOutput.ReadToEnd().Trim();
+            }
+            catch (System.ComponentModel.Win32Exception) { return null; }
         }
         static void Report(PetWindow w, bool hides, string how)
         {
+            if (OperatingSystem.IsLinux())
+            {
+                string state = X11State(w); how += "\n" + (state ?? "on top: not checked, xprop is missing");
+                if (state != null) hides &= state.Contains("_STATE_ABOVE") && state.Contains("_SKIP_TASKBAR");
+            }
             string r = how + "\nframes=" + w.Frames + "\nposition=" + w.Position + "\nsize=" + w.Bounds.Size + "\nscreens=" + w.Screens.All.Count + "\ntransparency=" + w.ActualTransparencyLevel + "\nmenu=" + w.BuildMenu().Items.Count + "\n";
             if (AutoStart.Supported && Environment.GetEnvironmentVariable("CI") == "true") { AutoStart.Set(true); r += "autostart on=" + AutoStart.On; AutoStart.Set(false); r += " off=" + !AutoStart.On + "\n"; }
             File.WriteAllText(SmokeFile, r + (hides && w.Frames > 20 && w.Bounds.Width > 100 ? "PASS" : "FAIL") + "\n"); w.Close();
