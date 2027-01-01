@@ -44,9 +44,14 @@ Kepit is an unofficial fan project, not made or endorsed by Anthropic.
 | Quiet for 5 minutes | Sleeps |
 
 - Drag to move, click to poke, double-click to open Claude, right-click for the menu.
-- Lost it off-screen? Tray icon > Bring Kepit back.
+- Lost it off-screen? Tray icon > Bring Kepit back puts it in the bottom right corner.
 - Right-click > Give a snack. Shake it while dragging and it gets dizzy. Between midnight and 5 am it yawns now and then.
-- **Quiet:** "Hide for an hour" is in both menus, and "Bring Kepit back" ends it early. On Mac and Linux, opening Kepit again does too.
+- **Levels:** a finished task of a minute or more earns 10 points, and the first three snacks a day earn 2 each.
+  Levels 2 to 6 unlock headphones, a straw hat, a pirate hat, a wizard hat and a crown. The festive outfits are free for everyone.
+- **Dressing up:** on "Auto (by date)" Kepit changes for festivals by itself, and flies a "Happy New Year" flag in drifting confetti from 31 December to 5 January.
+- **Daily recap:** the first time Claude works on a new day, the label sums up the last one. Today's total is under Level in the right-click menu.
+  Only tasks that finish while Kepit is running count.
+- **Quiet:** "Hide for an hour" is in both menus, and "Bring Kepit back" ends it early, right where Kepit was. On Mac and Linux, opening Kepit again does too.
   On Windows, "Hide during full-screen apps" is off until you switch it on.
 - **Sounds** are off until you switch them on: a chime when Claude needs you, another when it finishes.
 - With several sessions open, "needs you" wins, then whichever is working.
@@ -58,6 +63,8 @@ Kepit is an unofficial fan project, not made or endorsed by Anthropic.
 
 It reads the end of the session logs in `.claude/projects` in your home folder once a second.
 It uses only the event type, tool name, time and project folder name (or the Git repository around it), and checks whether a command is a build. It never sends anything or writes there.
+Points and today's totals are a few numbers in `progress.txt`, in `%APPDATA%\Kepit` on Windows, `~/Library/Application Support/Kepit` on a Mac
+and `~/.config/Kepit` on Linux. Delete it to start again.
 That log format is internal to Claude Code, so an update could change it; the place to fix is `Monitor.cs`.
 
 Limits: normal Claude chats leave no local log, so only Claude Code activity shows.

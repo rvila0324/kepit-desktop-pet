@@ -18,7 +18,7 @@ namespace Kepit
 {
     public class PetView : FrameworkElement
     {
-        public Mood Mood; public Outfit Outfit; public int Frame, LookX, LookY; public double Px = 3; public bool Label = true; public string Note = "";
+        public Mood Mood; public Outfit Outfit; public int Frame, LookX, LookY; public double Px = 3; public bool Label = true; public string Note = "", Say = "";
         public int Babies { set { crab.Babies = value; } }
         public int Since { set { crab.Since = value; } }
         readonly Crab crab = new Crab();
@@ -42,6 +42,7 @@ namespace Kepit
                 case Mood.Snack: return "yum!";
                 case Mood.Dizzy: return "whoa...";
                 case Mood.Yawn: return "so late...";
+                case Mood.LevelUp: return "level up!";
             }
             return "";
         }
@@ -49,7 +50,7 @@ namespace Kepit
         protected override void OnRender(DrawingContext dc)
         {
             crab.Draw(dc, Px, Mood, Outfit, Frame, LookX, LookY);
-            string t = Text(Mood); if (t != "") t += Note;
+            string t = Text(Mood); if (t != "") t += Note; if (Say != "") t = Say;
             if (!Label || t == "") return;
             FormattedText ft = new FormattedText(t, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI Semibold"), 11.5, Brushes.White); ft.MaxTextWidth = 64 * Px - 16; ft.MaxLineCount = 1; ft.Trimming = TextTrimming.CharacterEllipsis;
             double cx = 32 * Px, y = Crab.H * Px - 4 * Px + 3;
@@ -95,7 +96,7 @@ namespace Kepit
         readonly WF.NotifyIcon tray = new WF.NotifyIcon();
         readonly Random rnd = new Random();
         Outfit outfit; bool dragging, wander, sounds, shy, covered; int walkLeft, walkDir = 1, nextWalk = 200;
-        readonly Fun fun = new Fun(); int babyUntil; Mood heard = Mood.Idle; DateTime hideUntil = DateTime.MinValue; System.Media.SoundPlayer player;
+        readonly Fun fun = new Fun(); readonly Tally tally = new Tally(Tally.DefaultDir()); int babyUntil; Mood heard = Mood.Idle; DateTime hideUntil = DateTime.MinValue; System.Media.SoundPlayer player;
 
         public PetWindow()
         {
@@ -121,7 +122,7 @@ namespace Kepit
 
             tray.Icon = MakeIcon(); tray.Text = "Kepit"; tray.Visible = true;
             tray.ContextMenuStrip = new WF.ContextMenuStrip();
-            tray.ContextMenuStrip.Items.Add("Bring Kepit back", null, delegate { hideUntil = DateTime.MinValue; covered = false; Rest(false); Home(); Activate(); });
+            tray.ContextMenuStrip.Items.Add("Bring Kepit back", null, delegate { BringBack(); });
             tray.ContextMenuStrip.Items.Add("Hide for an hour", null, delegate { HideForAnHour(); });
             tray.ContextMenuStrip.Items.Add("Open Claude", null, delegate { OpenClaude(); });
             tray.ContextMenuStrip.Items.Add("Quit", null, delegate { Close(); });
@@ -142,6 +143,13 @@ namespace Kepit
         {
             System.Drawing.Rectangle r = WF.Screen.PrimaryScreen.WorkingArea; double k = Dpi();
             Left = r.Right / k - view.Width - 24; Top = r.Bottom / k - view.Height; SavePos();
+        }
+        /// A hidden Kepit returns to where it was. One that is already showing must be lost, so it goes to the corner.
+        void BringBack()
+        {
+            bool hidden = !IsVisible; hideUntil = DateTime.MinValue; covered = false; Rest(false);
+            if (!hidden || !OnScreen()) Home();
+            Activate();
         }
         void HideForAnHour() { hideUntil = DateTime.UtcNow.AddHours(1); Rest(true); }
         void Rest(bool hide) { if (hide && IsVisible) Hide(); else if (!hide && !IsVisible) Show(); }
@@ -170,7 +178,8 @@ namespace Kepit
             string note; int babies; Mood m = monitor.Look(out note, out babies), real = m;
             if (f % 9 == 0) covered = shy && Covered();
             if (!dragging) Rest(covered || DateTime.UtcNow < hideUntil);
-            Play(Sounds.For(heard, real)); heard = real;
+            bool up = tally.Step(monitor.Finished(), real, IsVisible && !dragging, fun, f, DateTime.Now);
+            Play(up ? "level" : Sounds.For(heard, real)); heard = real; view.Say = real == Mood.NeedsYou ? "" : tally.Say(f);
             if (dragging) { m = Mood.Drag; fun.Shake(Left, f); } else m = fun.Mix(real, f, DateTime.Now);
             if (m == Mood.Idle && wander)
             {
@@ -185,7 +194,7 @@ namespace Kepit
             }
             view.Note = m == real ? note : ""; view.Babies = f < babyUntil ? 3 : babies; view.Since = fun.Since;
             view.Mood = m;
-            view.Outfit = outfit == Outfit.Auto ? Crab.ForDate(DateTime.Today) : outfit;
+            view.Outfit = m == Mood.LevelUp && tally.Wear != Outfit.None ? tally.Wear : outfit == Outfit.Auto || !tally.Has(outfit) ? Crab.ForDate(DateTime.Today) : outfit;
             double d = Dpi(); System.Drawing.Point c = WF.Cursor.Position;
             double dx = c.X / d - (Left + 32 * view.Px), dy = c.Y / d - (Top + 28 * view.Px);
             view.LookX = Math.Abs(dx) < 40 ? 0 : Math.Sign(dx); view.LookY = Math.Abs(dy) < 40 ? 0 : Math.Sign(dy);
@@ -217,20 +226,34 @@ namespace Kepit
             MenuItem i = new MenuItem(); i.Header = text; i.IsChecked = on; i.Click += delegate { act(); }; return i;
         }
 
+        MenuItem LevelMenu()
+        {
+            MenuItem l = new MenuItem(); l.Header = "Level " + tally.Level;
+            foreach (string s in tally.Lines(DateTime.Now)) { MenuItem i = Item(s, false, delegate { }); i.IsEnabled = false; l.Items.Add(i); }
+            return l;
+        }
+
         ContextMenu BuildMenu()
         {
             ContextMenu m = new ContextMenu();
             m.Items.Add(Item("Open Claude", false, OpenClaude));
-            m.Items.Add(Item("Give a snack", false, delegate { fun.Start(Mood.Snack, view.Frame, 40); Play("snack"); }));
+            m.Items.Add(Item("Give a snack", false, delegate { fun.Start(Mood.Snack, view.Frame, 40); tally.Snack(view.Frame, DateTime.Now); Play("snack"); }));
+            m.Items.Add(LevelMenu());
             m.Items.Add(new Separator());
 
             MenuItem o = new MenuItem(); o.Header = "Outfit";
-            string[] names = { "Auto (by date)", "None", "Christmas", "Snowman", "Chinese New Year", "Hari Raya", "Deepavali", "Merdeka", "Halloween", "Birthday" };
+            string[] names = { "Auto (by date)", "None", "Christmas", "Snowman", "Happy New Year", "Chinese New Year", "Hari Raya", "Deepavali", "Merdeka", "Halloween", "Birthday" };
             for (int i = 0; i < names.Length; i++) { Outfit x = (Outfit)i; o.Items.Add(Item(names[i], outfit == x, delegate { outfit = x; cfg.Set("outfit", x); })); }
+            o.Items.Add(new Separator());
+            for (int i = 0; i < Tally.Hats.Length; i++)
+            {
+                Outfit x = Tally.Hats[i]; bool mine = tally.Has(x);
+                MenuItem hat = Item(Tally.HatNames[i] + (mine ? "" : " (level " + Tally.Needs(x) + ")"), mine && outfit == x, delegate { outfit = x; cfg.Set("outfit", x); }); hat.IsEnabled = mine; o.Items.Add(hat);
+            }
             m.Items.Add(o);
 
             MenuItem a = new MenuItem(); a.Header = "Preview animation";
-            foreach (Mood x in new Mood[] { Mood.Thinking, Mood.Typing, Mood.Hammer, Mood.Cook, Mood.Search, Mood.Surf, Mood.NeedsYou, Mood.Sorting, Mood.Done, Mood.Sleep, Mood.Yawn, Mood.Dizzy })
+            foreach (Mood x in new Mood[] { Mood.Thinking, Mood.Typing, Mood.Hammer, Mood.Cook, Mood.Search, Mood.Surf, Mood.NeedsYou, Mood.Sorting, Mood.Done, Mood.Sleep, Mood.Yawn, Mood.Dizzy, Mood.LevelUp })
             { Mood y = x; a.Items.Add(Item(PetView.Text(y), false, delegate { fun.Start(y, view.Frame, y == Mood.Yawn ? 24 : 55); })); }
             a.Items.Add(Item("baby crabs (subagents)", false, delegate { babyUntil = view.Frame + 55; }));
             m.Items.Add(a);
@@ -299,7 +322,7 @@ namespace Kepit
             List<PetView> cells = new List<PetView>();
             foreach (Mood m in Enum.GetValues(typeof(Mood)))
                 foreach (int f in new int[] { 40, 44 }) { PetView v = new PetView(); v.Mood = m; v.Frame = f; cells.Add(v); }
-            for (int i = 2; i < 10; i++) { PetView v = new PetView(); v.Outfit = (Outfit)i; v.Frame = 43; cells.Add(v); }
+            for (int i = 2; i < 16; i++) { PetView v = new PetView(); v.Outfit = (Outfit)i; v.Frame = 43; cells.Add(v); }
             foreach (Mood m in new Mood[] { Mood.Typing, Mood.Hammer, Mood.Done, Mood.Search, Mood.NeedsYou }) { PetView v = new PetView(); v.Mood = m; v.Outfit = Outfit.Christmas; v.Frame = 42; cells.Add(v); }
             Canvas c = new Canvas(); c.Background = new SolidColorBrush(Color.FromRgb(150, 175, 195));
             c.Width = cw * cols; c.Height = ch * Math.Ceiling(cells.Count / (double)cols);

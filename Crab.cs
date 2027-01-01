@@ -10,7 +10,7 @@ using System.Windows.Media;
 
 namespace Kepit
 {
-    public enum Outfit { Auto, None, Christmas, Snowman, NewYear, Raya, Deepavali, Merdeka, Halloween, Birthday }
+    public enum Outfit { Auto, None, Christmas, Snowman, Party, NewYear, Raya, Deepavali, Merdeka, Halloween, Birthday, Headphones, Straw, Pirate, Wizard, Crown }
 
     /// Draws Kepit, a mochi crab, on a 68 x 56 pixel grid. Everything is code; there are no image files.
     /// Style: flat colours, no outlines, one oversized claw, and a body that squashes and stretches.
@@ -66,6 +66,7 @@ namespace Kepit
         public void Draw(DrawingContext ctx, double scale, Mood mood, Outfit outfit, int f, int lookX, int lookY)
         {
             dc = ctx; s = scale;
+            bool rise = mood == Mood.LevelUp; if (rise) mood = Mood.Done; // the same jump, with stars for confetti
             int dy = 0, w = 16, h = 19; // lift, half-width, height
             switch (mood)
             {
@@ -107,7 +108,7 @@ namespace Kepit
             if (mood == Mood.Snack) Bite(f);
             BigClaw(l[0], l[1], l[2] == 1); SmallClaw(r[0], r[1], r[2] == 1);
             if (mood == Mood.Surf) Waves(f);
-            Effects(mood, outfit, f);
+            Effects(rise ? Mood.LevelUp : mood, outfit, f);
             if (mood != Mood.Drag) for (int i = 0; i < Math.Min(3, Babies); i++) Baby(new int[] { 46, 57, 35 }[i], f + i * 5);
         }
 
@@ -325,6 +326,20 @@ namespace Kepit
                 case Outfit.Birthday:
                     Blob("#FF7FA8", CX - 4, y - 3, 8, 3, CX - 3, y - 6, 6, 3, CX - 2, y - 9, 4, 3); Blob("#FFD84D", CX - 1, y - 12, 2, 2);
                     R("#FFFFFF", CX - 3, y - 2, 2, 1); R("#7FDCCF", CX + 1, y - 4, 2, 1); R("#FFFFFF", CX - 1, y - 7, 2, 1); break;
+                case Outfit.Headphones:
+                    Blob("#39415F", CX - 7, y - 3, 14, 2, CX - 11, y - 2, 5, 2, CX + 6, y - 2, 5, 2, CX - 14, y, 4, 2, CX + 10, y, 4, 2, CX - 16, y + 2, 3, 3, CX + 13, y + 2, 3, 3);
+                    Blob("#4B5FD0", CX - 19, y + 4, 5, 8, CX + 14, y + 4, 5, 8); Blob("#8FA2FF", CX - 18, y + 5, 2, 6, CX + 16, y + 5, 2, 6); break;
+                case Outfit.Straw:
+                    Blob("#F7E3A1", CX - 12, y - 1, 24, 2, CX - 6, y - 6, 12, 5, CX - 5, y - 7, 10, 1); Blob("#D9B75E", CX - 12, y, 24, 1, CX - 3, y - 6, 1, 2, CX + 2, y - 6, 1, 2); R("#D93A3F", CX - 6, y - 3, 12, 2); break;
+                case Outfit.Pirate:
+                    Blob("#2B2A33", CX - 10, y - 3, 20, 3, CX - 11, y - 5, 4, 3, CX + 7, y - 5, 4, 3, CX - 7, y - 8, 14, 5, CX - 4, y - 10, 8, 2); R("#E8C04A", CX - 10, y - 1, 20, 1);
+                    Blob("#FFFFFF", CX - 2, y - 8, 4, 3, CX - 1, y - 5, 2, 1); R("#2B2A33", CX - 1, y - 7, 1, 1); R("#2B2A33", CX + 1, y - 7, 1, 1); break;
+                case Outfit.Wizard:
+                    Blob("#3454B4", CX - 9, y - 1, 18, 2, CX - 5, y - 5, 10, 4, CX - 4, y - 8, 8, 3, CX - 3, y - 11, 6, 3, CX - 1, y - 14, 4, 3, CX + 1, y - 16, 4, 2); R("#223A85", CX - 5, y - 2, 10, 1);
+                    R("#FFD84D", CX - 3, y - 5, 2, 2); R("#FFD84D", CX + 1, y - 8, 2, 2); R("#FFD84D", CX - 1, y - 11, 1, 1); R("#FFD84D", CX + 4, y - 16, 2, 2); break;
+                case Outfit.Crown:
+                    Blob("#FFD21F", CX - 7, y - 4, 14, 4, CX - 7, y - 8, 2, 4, CX - 4, y - 6, 2, 2, CX - 1, y - 9, 2, 5, CX + 2, y - 6, 2, 2, CX + 5, y - 8, 2, 4); R("#D99A00", CX - 7, y - 1, 14, 1);
+                    R("#E5484D", CX - 1, y - 3, 2, 2); R("#4AA8E8", CX - 5, y - 3, 2, 2); R("#4AA8E8", CX + 3, y - 3, 2, 2); break;
             }
         }
 
@@ -342,6 +357,13 @@ namespace Kepit
                     Blob("#2E3A46", X - 5, 32, 11, 1, X - 3, 27, 7, 5); R("#D93A3F", X - 3, 30, 7, 1);
                     R(Ink, X - 2, 35, 1, 2); R(Ink, X + 2, 35, 1, 2); R("#FF8A2B", X - 3, 37, 4, 1);
                     R("#5C7FD6", X - 4, 40, 9, 2); R(Ink, X, 44, 1, 1); R(Ink, X, 47, 1, 1); break;
+                case Outfit.Party:
+                    for (int i = 0; i < 24; i++) // confetti drifts down behind Kepit, fluttering as it goes
+                    {
+                        int y = 9 + (f / 2 + i * 11) % 41, turn = (y / 3 + i) % 2;
+                        R(Festive[i % 5], (i * 23 + 3 + (y / 5 + i) % 3) % 64, y, 2, 1 + turn);
+                    }
+                    Flag(f); break;
                 case Outfit.NewYear:
                     { int w = a ? 0 : 1; R(Ink, X + w, 22, 1, 6); Blob("#E0303A", X - 5 + w, 31, 11, 6, X - 4 + w, 29, 9, 10); Blob("#FFD84D", X - 2 + w, 27, 5, 1, X - 2 + w, 40, 5, 1);
                       R("#FF7A6B", X - 2 + w, 29, 1, 10); R("#B01822", X + 2 + w, 29, 1, 10); R("#FFD84D", X + w, 42, 1, 6); } break;
@@ -366,29 +388,59 @@ namespace Kepit
             }
         }
 
+        static readonly string[] Festive = { "#FF6B6B", "#FFC83D", "#6CC9B8", "#6FB9F0", "#B58CF0" };
+        static readonly string[] Letters = {
+            "#.#..#..##..##..#.#...#..#.###.#...#...#.#.###..#..##.",
+            "#.#.#.#.#.#.#.#.#.#...##.#.#...#...#...#.#.#...#.#.#.#",
+            "###.###.##..##...#....#.##.##..#.#.#....#..##..###.##.",
+            "#.#.#.#.#...#....#....#..#.#...#.#.#....#..#...#.#.#.#",
+            "#.#.#.#.#...#....#....#..#.###..#.#.....#..###.#.#.#.#" };
+        /// A long "Happy New Year" flag over Kepit's head, rippling from a pole on the right.
+        void Flag(int f)
+        {
+            R("#8A5A33", 65, 1, 2, 50); R("#FFD84D", 64, 0, 4, 2);
+            for (int x = 1, y = 0; x < 65; x++)
+            {
+                int fork = x < 3 ? 3 : x < 5 ? 1 : 0, i = x - 8; bool ink = false;
+                for (int k = 0; k < 5; k++) ink |= i >= 0 && i < Letters[k].Length && Letters[k][i] == '#';
+                if (!ink) y = (x + f) / 9 % 2; // ripple between letters, never through one
+                R("#4B3FA0", x, y, 1, (7 - fork) / 2); R("#4B3FA0", x, y + (7 + fork) / 2, 1, 7 - (7 + fork) / 2);
+                for (int k = 0; k < 5; k++)
+                    if (i >= 0 && i < Letters[k].Length && Letters[k][i] == '#') R(i > 19 && i < 38 ? "#FFD84D" : "#FFFFFF", x, y + 1 + k, 1, 1);
+            }
+        }
+
         /// Dark bubble, so it reads on light and dark wallpapers without an outline.
         void Bubble(string c, int x, int y, int w, int h) { Blob(c, x, y + 1, w, h - 2, x + 1, y, w - 2, h); }
 
         void Effects(Mood m, Outfit o, int f)
         {
+            int low = o == Outfit.Party ? 4 : 0; // bubbles hang lower, clear of the flag
             if (o == Outfit.Snowman || o == Outfit.Christmas)
                 for (int i = 0; i < 7; i++) { int y = (f / 2 + i * 17) % 50; R("#BBD9F2", (i * 29 + 5 + (y / 6) % 2) % W, y, i % 3 == 0 ? 2 : 1, i % 3 == 0 ? 2 : 1); }
             if (m == Mood.Thinking)
             {
-                Bubble(Ink, 40, 6, 17, 9); R(Ink, 41, 17, 3, 3); R(Ink, 39, 22, 2, 2);
-                for (int i = 0; i < 3; i++) R(f / 3 % 4 > i ? Skin : "#7A5648", 43 + i * 4, 9, 3, 3);
+                Bubble(Ink, 40, 6 + low, 17, 9); R(Ink, 41, 17 + low, 3, 3); R(Ink, 39, 22 + low, 2, 2);
+                for (int i = 0; i < 3; i++) R(f / 3 % 4 > i ? Skin : "#7A5648", 43 + i * 4, 9 + low, 3, 3);
             }
-            if (m == Mood.NeedsYou) { Bubble("#E5484D", 42, 5, 9, 12); R("#E5484D", 43, 17, 2, 2); R("#FFFFFF", 45, 7, 3, 5); R("#FFFFFF", 45, 13, 3, 2); }
+            if (m == Mood.NeedsYou) { Bubble("#E5484D", 42, 5 + low, 9, 12); R("#E5484D", 43, 17 + low, 2, 2); R("#FFFFFF", 45, 7 + low, 3, 5); R("#FFFFFF", 45, 13 + low, 3, 2); }
             if (m == Mood.Sleep)
                 for (int i = 0; i < 3; i++)
                 {
                     int t = (f / 2 + i * 7) % 21, x = 44 + t / 3, y = 29 - t, z = 3 + i % 2;
                     R("#8C7BC8", x, y, z, 1); for (int k = 1; k < z - 1; k++) R("#8C7BC8", x + z - 1 - k, y + k, 1, 1); R("#8C7BC8", x, y + z - 1, z, 1);
                 }
+            if (o == Outfit.Headphones && m != Mood.Sleep) // a drifting music note
+                { int t = f / 2 % 24, x = 4 + t / 4 % 2, y = 30 - t; if (t < 18) Blob("#4B5FD0", x + 2, y, 1, 5, x, y + 4, 3, 2, x + 3, y, 2, 1, x + 4, y + 1, 1, 1); }
+            if (m == Mood.LevelUp)
+                for (int i = 0; i < 9; i++)
+                {
+                    int t = (f + i * 5) % 18, x = (i * 23 + 3) % 62, y = 44 - t * 2 - i % 3 * 3; string c = i % 3 == 0 ? "#FFFFFF" : "#FFD84D";
+                    if (t < 14) Blob(c, x + 1, y, 1, 3, x, y + 1, 3, 1); else R(c, x + 1, y + 1, 1, 1);
+                }
             if (m == Mood.Done)
             {
-                string[] c = { "#FF6B6B", "#FFC83D", "#6CC9B8", "#6FB9F0", "#B58CF0" };
-                for (int i = 0; i < 16; i++) R(c[i % 5], (i * 23 + 5 + f / 3 % 2) % W, (i * 13 + f * 2) % 46, 2, i % 2 + 1);
+                for (int i = 0; i < 16; i++) R(Festive[i % 5], (i * 23 + 5 + f / 3 % 2) % W, (i * 13 + f * 2) % 46, 2, i % 2 + 1);
             }
             if (m == Mood.Dizzy) // stars circling the head, the far ones smaller
                 for (int i = 0; i < 4; i++)
@@ -408,7 +460,8 @@ namespace Kepit
             if (Near(d, 3, 10, new DateTime(2027, 3, 10), new DateTime(2028, 2, 27))) return Outfit.Raya;
             if (Near(d, 5, 2, new DateTime(2027, 10, 28), new DateTime(2028, 10, 17))) return Outfit.Deepavali;
             if (md >= 1210 && md <= 1226) return Outfit.Christmas;
-            if (md >= 1227 || md <= 105) return Outfit.Snowman;
+            if (md >= 1227 && md <= 1230) return Outfit.Snowman;
+            if (md >= 1231 || md <= 105) return Outfit.Party;
             if (md >= 825 && md <= 916) return Outfit.Merdeka;
             if (md >= 1024 && md <= 1031) return Outfit.Halloween;
             return Outfit.None;

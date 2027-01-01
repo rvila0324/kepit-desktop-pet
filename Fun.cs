@@ -40,13 +40,14 @@ namespace Kepit
     /// Kepit's sounds, made from notes rather than audio files. Off unless switched on in the menu.
     public static class Sounds
     {
-        /// A small WAV file: "done", "needs" or "snack".
+        /// A small WAV file: "done", "needs", "level" or "snack".
         public static byte[] Wav(string name)
         {
             const int rate = 22050;
             // start (s), pitch (Hz), length (s)
             double[] n = name == "done" ? new double[] { 0, 523, .16, .11, 659, .16, .22, 784, .4 }
                 : name == "needs" ? new double[] { 0, 659, .14, .13, 880, .22, .42, 659, .14, .55, 880, .3 }
+                : name == "level" ? new double[] { 0, 523, .12, .1, 659, .12, .2, 784, .12, .3, 1047, .5, .3, 784, .5 }
                 : new double[] { 0, 420, .06, .14, 380, .06, .28, 460, .08 };
             double[] mix = new double[(int)(rate * (n[n.Length - 3] + n[n.Length - 1] + .05))];
             for (int k = 0; k < n.Length; k += 3)

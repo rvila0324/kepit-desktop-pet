@@ -62,6 +62,22 @@ state interrupted "Idle|0|" p/a.jsonl "$(tool Agent 30; typed 5 "[Request interr
 state interrupted-background "Hammer|1|" p/a.jsonl "$(tool Agent 30; typed 5 "[Request interrupted by user]")" p/a/subagents/x.jsonl "$(tool Bash 2)"
 mkdir -p "$out/repo/shop/.git" "$out/repo/shop/src/utils"
 state subfolder "NeedsYou|0| · shop" p/a.jsonl "$(at "$out/repo/shop/src/utils" "$(tool AskUserQuestion 5)")" q/b.jsonl "$(at /home/me/blog "$(tool Bash 1)")"
+# Finished tasks, as seconds of work, for the points and the daily recap.
+tasks() { # name, expected, then pairs of log path and json
+  local n="$1" want="$2"; shift 2
+  while [ $# -gt 1 ]; do mkdir -p "$(dirname "$out/logs/$n/$1")"; printf "%s\n" "$2" > "$out/logs/$n/$1"; shift 2; done
+  "$app" --tasks "$out/logs/$n" "$out/got.txt"; local got; got="$(cat "$out/got.txt")"
+  if [ "$got" = "$want" ]; then echo "ok   $n: $got"; else fail "$n: wanted $want, got $got"; fi
+}
+on() { sed "s/\"timestamp\":\"[^\"]*\"/\"timestamp\":\"2030-01-01T$1.000Z\"/"; }
+two="$(typed 1 | on 00:00:00; ended 1 | on 00:01:30; typed 1 | on 00:02:00; ended 1 | on 00:02:05)"
+tasks count-two "90,5" p/a.jsonl "$two"
+tasks count-copied-once "90,5" p/a.jsonl "$two" p/b.jsonl "$two"
+tasks count-old "" p/a.jsonl "$(typed 9000; ended 8000)"
+tasks count-interrupted "" p/a.jsonl "$(typed 100; typed 5 "[Request interrupted by user]")"
+tasks count-subagent "" p/a/subagents/x.jsonl "$two"
+answer='{"type":"user","timestamp":"","message":{"content":[{"type":"tool_result"}]}}'
+tasks count-without-waiting "70" p/a.jsonl "$(typed 1 | on 00:00:00; tool AskUserQuestion 1 | on 00:00:10; echo "$answer" | on 05:00:00; ended 1 | on 05:01:00)"
 "$app" --sheet "$out/sheet.png" && [ -s "$out/sheet.png" ] && echo "ok   sheet" || fail "sheet"
 export KEPIT_HOME="$out/home"; rm -f "$out/smoke.txt"
 "$app" --smoke "$out/smoke.txt" & pid=$!

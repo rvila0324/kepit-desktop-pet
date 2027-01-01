@@ -13,14 +13,14 @@ using System.Web.Script.Serialization;
 
 namespace Kepit
 {
-    public enum Mood { Idle, Sleep, Thinking, Typing, Hammer, Search, NeedsYou, Done, Drag, Poke, Walk, Sorting, Surf, Cook, Snack, Dizzy, Yawn }
+    public enum Mood { Idle, Sleep, Thinking, Typing, Hammer, Search, NeedsYou, Done, Drag, Poke, Walk, Sorting, Surf, Cook, Snack, Dizzy, Yawn, LevelUp }
 
     /// Read-only watcher over Claude Code's local session logs. Only the event kind,
-    /// tool name, time and whether a command is a build are used; nothing is stored or sent anywhere.
+    /// tool name, time and whether a command is a build are used; nothing is sent anywhere.
     public class Monitor
     {
         class Track { public long Length = -1; public Mood Mood = Mood.Idle; public DateTime At = DateTime.MinValue, Cheer = DateTime.MinValue, Packed = DateTime.MinValue, Start = DateTime.MinValue; public bool Side; public string Project = "";
-            public string Cwd = "", Named = ""; public bool Resting = true, Typed, Stopped; public long Next; public DateTime Last = DateTime.MinValue, StoppedAt = DateTime.MinValue; }
+            public string Cwd = "", Named = ""; public bool Resting = true, Typed, Stopped; public long Next; public DateTime Last = DateTime.MinValue, StoppedAt = DateTime.MinValue; public double Work; public Mood Doing; }
 
         readonly string root;
         readonly Dictionary<string, Track> tracks = new Dictionary<string, Track>();
@@ -29,7 +29,12 @@ namespace Kepit
         DateTime lastActivity = DateTime.UtcNow;
         Thread thread;
 
-        public Monitor(string root) { this.root = root; }
+        readonly DateTime from; readonly HashSet<long> counted = new HashSet<long>(); List<int> finished = new List<int>();
+        public Monitor(string root) : this(root, DateTime.UtcNow) { }
+        public Monitor(string root, DateTime from) { this.root = root; this.from = from; }
+
+        /// Tasks that finished since the last call, as seconds of work. Those from before Kepit started don't count.
+        public List<int> Finished() { lock (gate) { List<int> l = finished; finished = new List<int>(); return l; } }
 
         public static string DefaultRoot()
         {
@@ -206,9 +211,9 @@ namespace Kepit
 
         /// Reads every whole line added since the last pass, up to 4 MB. ReadTail sees only the newest event, which misses
         /// where a task began, a task that ended just before another, and the compacting marker (a few hundred KB of context follows it).
-        static void Follow(FileInfo fi, Track t)
+        void Follow(FileInfo fi, Track t)
         {
-            const string mark = "\"compact_boundary\""; const int most = 4 * 1024 * 1024;
+            bool side = fi.FullName.Contains(Subagents); const string mark = "\"compact_boundary\""; const int most = 4 * 1024 * 1024;
             string text; bool cut;
             using (FileStream fs = new FileStream(fi.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             {
@@ -234,10 +239,18 @@ namespace Kepit
                 }
                 if (!Classify(lines[i], step)) continue;
                 bool rest = step.Mood == Mood.Done || step.Mood == Mood.Idle;
+                if (!t.Resting)
+                {
+                    // Time spent waiting for you isn't work. A long gap after a file edit is an approval prompt, as in Effective.
+                    double gap = Math.Max(0, (step.At - t.Last).TotalSeconds);
+                    t.Work += t.Doing == Mood.NeedsYou ? 0 : Math.Min(gap, t.Doing == Mood.Typing ? 25 : 2400);
+                    // Logs can be read again or copied into a new session, so each ending counts once, by its time.
+                    if (step.Mood == Mood.Done && !side && !step.Side && step.At > from && counted.Add(step.At.Ticks)) lock (gate) finished.Add((int)t.Work);
+                }
                 // A task starts after a rest, or when someone types again after a long silence.
-                if (!rest && (t.Resting || (step.Typed && step.At - t.Last > TimeSpan.FromMinutes(30)))) t.Start = step.At;
+                if (!rest && (t.Resting || (step.Typed && step.At - t.Last > TimeSpan.FromMinutes(30)))) { t.Start = step.At; t.Work = 0; }
                 if (step.Stopped) t.StoppedAt = step.At;
-                t.Resting = rest; t.Last = step.At;
+                t.Resting = rest; t.Last = step.At; t.Doing = step.Mood;
             }
         }
 
