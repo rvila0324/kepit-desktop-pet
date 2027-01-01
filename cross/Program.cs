@@ -173,7 +173,7 @@ namespace Kepit
         PixelPoint Middle() { return new PixelPoint(Position.X + Wide / 2, Position.Y + High / 2); }
         public void Home()
         {
-            Avalonia.Platform.Screen s = Screens.Primary ?? (Screens.All.Count > 0 ? Screens.All[0] : null); if (s == null) return;
+            Avalonia.Platform.Screen s = Main(); if (s == null) return;
             Place(new PixelPoint(s.WorkingArea.Right - Wide - 24, s.WorkingArea.Bottom - High)); SavePos();
         }
         // On X11, Position keeps its old value until the window manager confirms the move, so remember and save the target instead.
@@ -194,13 +194,21 @@ namespace Kepit
         public void BringBack()
         {
             bool hidden = !IsVisible; hideUntil = DateTime.MinValue; Rest(false);
-            if (!hidden || Screens.ScreenFromPoint(new PixelPoint(spot.X + Wide / 2, spot.Y + High / 2)) == null) Home();
+            if (!hidden) Home(); // Rest also does this if its screen went away
         }
-        public PixelPoint MoveAway() { PixelRect a = Screens.Primary.WorkingArea; Place(new PixelPoint(a.X + 120, a.Y + 90)); return spot; } // for the automated check
+        Avalonia.Platform.Screen Main() { return Screens.Primary ?? (Screens.All.Count > 0 ? Screens.All[0] : null); } // some Linux desktops have no primary screen
+        public PixelPoint MoveAway() { PixelRect a = Main().WorkingArea; Place(new PixelPoint(a.X + 120, a.Y + 90)); return spot; } // for the automated check
         void Rest(bool hide)
         {
             if (hide && IsVisible) { File.Delete(Program.WakeFile); Hide(); }
-            else if (!hide && !IsVisible) { PixelPoint p = spot; Show(); Place(p); } // a window manager may put a returning window elsewhere
+            else if (!hide && !IsVisible)
+            {
+                PixelPoint p = spot;
+                // X11 window managers forget these when a window hides, so set them again before it returns.
+                if (OperatingSystem.IsLinux()) { bool top = Topmost; Topmost = !top; Topmost = top; ShowInTaskbar = true; ShowInTaskbar = false; }
+                Show(); Place(p); // a window manager may put a returning window elsewhere
+                if (Screens.ScreenFromPoint(new PixelPoint(p.X + Wide / 2, p.Y + High / 2)) == null) Home(); // its screen went away
+            }
         }
 
         void Play(string name)
@@ -413,17 +421,37 @@ namespace Kepit
         }
 
         /// Automated check: the real window ran, animated, has a menu, and can write a login entry. Then quit.
-        public static void Smoke(PetWindow w)
+        public static void Smoke(PetWindow w) { Try(w, delegate { Steps(w); }); }
+        /// An error here would otherwise leave no trace in the build.
+        static void Try(PetWindow w, Action act) { try { act(); } catch (Exception e) { File.WriteAllText(SmokeFile, "FAIL " + e + "\n"); w.Close(); } }
+        static void Later(PetWindow w, double s, Action act) { DispatcherTimer.RunOnce(delegate { Try(w, act); }, TimeSpan.FromSeconds(s)); }
+        static void Steps(PetWindow w)
         {
             // Slow machines get up to 36 seconds in all; a stuck Kepit still fails.
             if (w.Frames <= 20 && smokeWaits++ < 30) { DispatcherTimer.RunOnce(delegate { Smoke(w); }, TimeSpan.FromSeconds(1)); return; }
             PixelPoint corner = w.Position, was = w.MoveAway(); bool hid = false;
-            DispatcherTimer.RunOnce(w.HideForAnHour, TimeSpan.FromSeconds(1));
-            DispatcherTimer.RunOnce(delegate { hid = !w.IsVisible; w.BringBack(); }, TimeSpan.FromSeconds(2.5));
-            DispatcherTimer.RunOnce(delegate { PixelPoint back = w.Position; w.BringBack(); DispatcherTimer.RunOnce(delegate { Report(w, hid && w.IsVisible && back == was && w.Position == corner, "hidden=" + hid + " left=" + was + " back=" + back + " corner=" + corner); }, TimeSpan.FromSeconds(1.5)); }, TimeSpan.FromSeconds(4.5));
+            Later(w, 1, w.HideForAnHour);
+            Later(w, 2.5, delegate { hid = !w.IsVisible; w.BringBack(); });
+            Later(w, 4.5, delegate { PixelPoint back = w.Position; w.BringBack(); Later(w, 1.5, delegate { Report(w, hid && w.IsVisible && back == was && w.Position == corner, "hidden=" + hid + " left=" + was + " back=" + back + " corner=" + corner); }); });
+        }
+        /// What the window manager says about the window, or null without xprop.
+        static string X11State(PetWindow w)
+        {
+            try
+            {
+                ProcessStartInfo i = new ProcessStartInfo("xprop") { RedirectStandardOutput = true, UseShellExecute = false };
+                foreach (string a in new string[] { "-id", w.TryGetPlatformHandle().Handle.ToString(), "_NET_WM_STATE" }) i.ArgumentList.Add(a);
+                using (Process p = Process.Start(i)) return p.StandardOutput.ReadToEnd().Trim();
+            }
+            catch (System.ComponentModel.Win32Exception) { return null; }
         }
         static void Report(PetWindow w, bool hides, string how)
         {
+            if (OperatingSystem.IsLinux())
+            {
+                string state = X11State(w); how += "\n" + (state ?? "on top: not checked, xprop is missing");
+                if (state != null) hides &= state.Contains("_STATE_ABOVE") && state.Contains("_SKIP_TASKBAR");
+            }
             string r = how + "\nframes=" + w.Frames + "\nposition=" + w.Position + "\nsize=" + w.Bounds.Size + "\nscreens=" + w.Screens.All.Count + "\ntransparency=" + w.ActualTransparencyLevel + "\nmenu=" + w.BuildMenu().Items.Count + "\n";
             if (AutoStart.Supported && Environment.GetEnvironmentVariable("CI") == "true") { AutoStart.Set(true); r += "autostart on=" + AutoStart.On; AutoStart.Set(false); r += " off=" + !AutoStart.On + "\n"; }
             File.WriteAllText(SmokeFile, r + (hides && w.Frames > 20 && w.Bounds.Width > 100 ? "PASS" : "FAIL") + "\n"); w.Close();

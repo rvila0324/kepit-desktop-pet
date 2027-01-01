@@ -80,13 +80,13 @@ answer='{"type":"user","timestamp":"","message":{"content":[{"type":"tool_result
 tasks count-without-waiting "70" p/a.jsonl "$(typed 1 | on 00:00:00; tool AskUserQuestion 1 | on 00:00:10; echo "$answer" | on 05:00:00; ended 1 | on 05:01:00)"
 "$app" --sheet "$out/sheet.png" && [ -s "$out/sheet.png" ] && echo "ok   sheet" || fail "sheet"
 export KEPIT_HOME="$out/home"; rm -f "$out/smoke.txt"
-"$app" --smoke "$out/smoke.txt" & pid=$!
+"$app" --smoke "$out/smoke.txt" 2> "$out/errors.txt" & pid=$!
 sleep 4
 case "$(uname)" in
   Darwin) screencapture -x "$out/screen.png" || true ;;
   Linux) import -window root "$out/screen.png" || true ;;
 esac
 ( sleep 50; kill "$pid" 2>/dev/null ) & guard=$!
-wait "$pid"; echo "exit code $?"; kill "$guard" 2>/dev/null
-cat "$out/smoke.txt" 2>/dev/null; grep -q PASS "$out/smoke.txt" 2>/dev/null || fail "window: $(tr "\n" " " < "$out/smoke.txt" 2>/dev/null)"
+wait "$pid"; code=$?; echo "exit code $code"; head -c 3000 "$out/errors.txt"; kill "$guard" 2>/dev/null
+cat "$out/smoke.txt" 2>/dev/null; grep -q PASS "$out/smoke.txt" 2>/dev/null || fail "window (exit code $code): $(tr "\n" " " < "$out/smoke.txt" 2>/dev/null) $(head -c 600 "$out/errors.txt" | tr "\n" " ")"
 exit $bad
