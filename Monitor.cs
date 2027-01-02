@@ -20,7 +20,8 @@ namespace Kepit
     public class Monitor
     {
         class Track { public long Length = -1; public Mood Mood = Mood.Idle; public DateTime At = DateTime.MinValue, Cheer = DateTime.MinValue, Packed = DateTime.MinValue, Start = DateTime.MinValue; public bool Side; public string Project = "";
-            public string Cwd = "", Named = ""; public bool Resting = true, Typed, Stopped; public long Next; public DateTime Last = DateTime.MinValue, StoppedAt = DateTime.MinValue; public double Work; public Mood Doing; }
+            public string Cwd = "", Named = ""; public bool Resting = true, Typed, Stopped; public long Next; public DateTime Last = DateTime.MinValue, StoppedAt = DateTime.MinValue; public double Work; public Mood Doing;
+            public List<KeyValuePair<string, Mood>> Open = new List<KeyValuePair<string, Mood>>(); } // tools without a result yet, oldest first
 
         readonly string root;
         readonly Dictionary<string, Track> tracks = new Dictionary<string, Track>();
@@ -217,7 +218,7 @@ namespace Kepit
             string text; bool cut;
             using (FileStream fs = new FileStream(fi.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             {
-                if (fs.Length < t.Next) { t.Next = 0; t.Resting = true; } // rewritten
+                if (fs.Length < t.Next) { t.Next = 0; t.Resting = true; t.Open.Clear(); } // rewritten
                 long start = Math.Max(t.Next, fs.Length - most);
                 cut = start > t.Next;
                 fs.Seek(start, SeekOrigin.Begin);
@@ -228,7 +229,7 @@ namespace Kepit
                 if (n == 0) return;
                 text = Encoding.UTF8.GetString(buf, 0, n); t.Next = start + n;
             }
-            string[] lines = text.Split('\n'); Track step = new Track();
+            string[] lines = text.Split('\n'); Track step = new Track(); step.Open = t.Open;
             for (int i = cut ? 1 : 0; i < lines.Length; i++)
             {
                 if (lines[i].IndexOf(mark, StringComparison.Ordinal) >= 0)
@@ -333,12 +334,15 @@ namespace Kepit
                     IDictionary<string, object> d = b as IDictionary<string, object>;
                     kind = Get(d, "type") as string ?? "";
                     if (kind == "tool_use") { name = Get(d, "name") as string ?? ""; command = Get(Get(d, "input") as IDictionary<string, object>, "command") as string ?? ""; }
+                    string id = Get(d, kind == "tool_use" ? "id" : "tool_use_id") as string;
+                    if (id != null) t.Open.RemoveAll(delegate(KeyValuePair<string, Mood> x) { return x.Key == id; });
+                    if (id != null && kind == "tool_use") t.Open.Add(new KeyValuePair<string, Mood>(id, ForTool(name, command)));
                     if (kind == "text") body = Get(d, "text") as string ?? "";
                 }
 
             Mood m;
             if (type == "user")
-                m = body.StartsWith("[Request interrupted") || body.StartsWith("<local-command") || body.StartsWith("<command-") ? Mood.Idle : Mood.Thinking;
+                m = body.StartsWith("[Request interrupted") || body.StartsWith("<local-command") || body.StartsWith("<command-name>") ? Mood.Idle : Mood.Thinking; // a skill starts with <command-message> and gives Claude work
             else if (true.Equals(Get(o, "isApiErrorMessage")) || Get(msg, "model") as string == "<synthetic>") m = Mood.Idle; // an error or filler from Claude Code, not a finished task
             else if (kind == "tool_use") m = ForTool(name, command);
             else if (kind == "text")
@@ -350,6 +354,9 @@ namespace Kepit
             string cwd = Get(o, "cwd") as string;
             if (!string.IsNullOrEmpty(cwd)) t.Cwd = cwd;
             t.Typed = type == "user" && kind == "text"; t.Stopped = t.Typed && body.StartsWith("[Request interrupted", StringComparison.Ordinal);
+            // Claude can run several tools at once, and runs edits in turn, so show the oldest one left. A question always comes first.
+            if (t.Typed || m == Mood.Done || m == Mood.Idle) t.Open.Clear();
+            else if (t.Open.Count > 0) m = t.Open.Exists(delegate(KeyValuePair<string, Mood> x) { return x.Value == Mood.NeedsYou; }) ? Mood.NeedsYou : t.Open[0].Value;
             t.Mood = m; t.At = at; t.Side = true.Equals(Get(o, "isSidechain"));
             return true;
         }

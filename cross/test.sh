@@ -60,6 +60,17 @@ state long-command "Hammer|0| · 30m" p/a.jsonl "$(tool Bash 1810)"
 state api-error "Idle|0|" p/a.jsonl "$(typed 9; echo "{\"isApiErrorMessage\":true,$(ended 1 | cut -c2-)")"
 state interrupted "Idle|0|" p/a.jsonl "$(tool Agent 30; typed 5 "[Request interrupted by user]")" p/a/subagents/x.jsonl "$(tool Bash 20)"
 state interrupted-background "Hammer|1|" p/a.jsonl "$(tool Agent 30; typed 5 "[Request interrupted by user]")" p/a/subagents/x.jsonl "$(tool Bash 2)"
+# Claude can run several tools at once. One result must not hide the tools that are still running.
+use() { tool "$1" "$2" | sed "s/\"name\"/\"id\":\"$3\",&/"; }
+result() { echo "{\"type\":\"user\",\"timestamp\":\"$(stamp "$1")\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"$2\"}]}}"; }
+state parallel-running "Hammer|0| · 6m" p/a.jsonl "$(use Bash 400 A; use Read 400 B; result 399 B)"
+state parallel-question "NeedsYou|0|" p/a.jsonl "$(use Bash 50 A; use AskUserQuestion 50 B; use Read 50 C; result 49 C)"
+state parallel-edit-waits "Hammer|0|" p/a.jsonl "$(use Bash 50 A; use Edit 50 B)"
+state parallel-all-done "Thinking|0|" p/a.jsonl "$(use Bash 50 A; use Read 50 B; result 49 B; result 2 A)"
+state parallel-interrupted "Idle|0|" p/a.jsonl "$(use Bash 50 A; use Read 50 B; result 49 B; typed 5 "[Request interrupted by user]")"
+state parallel-abandoned "Thinking|0|" p/a.jsonl "$(use Bash 50 A; typed 2)"
+state skill-command "Thinking|0|" p/a.jsonl "$(typed 9 "<command-message>review</command-message>")"
+state built-in-command "Idle|0|" p/a.jsonl "$(typed 9 "<command-name>/model</command-name>")"
 mkdir -p "$out/repo/shop/.git" "$out/repo/shop/src/utils"
 state subfolder "NeedsYou|0| · shop" p/a.jsonl "$(at "$out/repo/shop/src/utils" "$(tool AskUserQuestion 5)")" q/b.jsonl "$(at /home/me/blog "$(tool Bash 1)")"
 # Finished tasks, as seconds of work, for the points and the daily recap.
